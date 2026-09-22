@@ -1,0 +1,73 @@
+name: ERD gate
+
+# The ER diagrams under erd/ are generated from the engine's own DDL by
+# .github/scripts/generate-erd.py. This check re-runs that script and fails if
+# the committed .dot no longer matches, so a schema change cannot land while the
+# diagrams still describe the previous schema.
+#
+# Why this exists: the diagrams used to be drawn by hand and had drifted from the
+# schema, with wrong relationships and missing tables. Nothing tied them to the
+# DDL, so nothing caught it.
+#
+# What this catches: a table or column added, removed or retyped, a primary key
+# moving, and a foreign key added, dropped or repointed - the .dot carries one
+# line per column and one per constraint, so the failure output names the change
+# rather than just reporting that something differs.
+#
+# Only the .dot is compared, not the .svg. The .dot is produced by our own script
+# and is byte-deterministic; the .svg comes out of Graphviz, whose layout differs
+# between versions, so comparing rendered output would fail on a runner whose
+# graphviz differs from the author's rather than on a real drift. The script
+# writes both in one run, so a current .dot means the .svg beside it was rendered
+# from it.
+
+on:
+  pull_request:
+    branches:
+      - '**'
+    paths:
+      - 'engine/src/main/resources/org/eximeebpms/bpm/engine/db/create/**'
+      - 'erd/**'
+      - '.github/scripts/generate-erd.py'
+      - '.github/workflows/erd-gate.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  erd:
+    name: ERD up to date
+    # ubuntu-slim: a checkout plus a python script over a handful of SQL files.
+    # No Nexus access and no Maven build needed, so this stays off the scarce
+    # self-hosted pool - same reasoning as build.yml's Check job.
+    runs-on: ubuntu-slim
+    steps:
+      - name: Checkout PR code
+        uses: actions/checkout@v7.0.0
+
+      - name: Regenerate the diagrams from the DDL
+        # No graphviz install: rendering is not needed to compare the .dot, and
+        # leaving it out keeps this job dependency-free.
+        run: python3 .github/scripts/generate-erd.py --dot-only
+
+      - name: Fail if the committed diagrams no longer match the schema
+        run: |
+          if ! git diff --quiet -- erd/; then
+            echo "::error::The DDL changed but erd/ was not regenerated."
+            echo
+            echo "Differences:"
+            git --no-pager diff --stat -- erd/
+            echo
+            git --no-pager diff -- 'erd/*.dot'
+            echo
+            echo "Fix it by running, from the repository root:"
+            echo "  python3 .github/scripts/generate-erd.py"
+            echo "and committing everything under erd/. Graphviz is required for"
+            echo "the .svg; on Debian/Ubuntu: sudo apt-get install graphviz"
+            exit 1
+          fi
+          echo "erd/ is current with the schema."

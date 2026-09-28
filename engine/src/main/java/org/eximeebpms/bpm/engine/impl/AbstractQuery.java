@@ -272,7 +272,7 @@ public abstract class AbstractQuery<T extends Query<?,?>, U> extends ListQueryPa
 
       try {
         value = Context.getProcessEngineConfiguration()
-          .getExpressionManager()
+          .getQueryExpressionManager()
           .createExpression(expression)
           .getValue(null);
       }

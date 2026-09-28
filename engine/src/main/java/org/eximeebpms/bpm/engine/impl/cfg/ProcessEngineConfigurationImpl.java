@@ -862,6 +862,16 @@ public abstract class ProcessEngineConfigurationImpl extends ProcessEngineConfig
   protected boolean enableExpressionsInStoredQueries = true;
 
   /**
+   * Whether query expressions - a saved filter's above all - may resolve beans. Left on,
+   * because turning it off is a breaking change for anyone whose filters legitimately call
+   * one. Off, query expressions keep the built-in functions and the variables they need
+   * and lose bean access entirely, which is narrower than the engine-wide `beans` property
+   * can express.
+   */
+  protected boolean enableBeansInQueryExpressions = true;
+  protected ExpressionManager queryExpressionManager;
+
+  /**
    * If false, disables XML eXternal Entity (XXE) Processing. This provides protection against XXE Processing attacks.
    */
   protected boolean enableXxeProcessing = false;
@@ -2743,15 +2753,31 @@ public abstract class ProcessEngineConfigurationImpl extends ProcessEngineConfig
     }
 
     configureExpressionManagerScriptSecurity(expressionManager);
+    registerExpressionFunctions(expressionManager);
 
-    expressionManager.addFunction(CommandContextFunctions.CURRENT_USER,
+    if (queryExpressionManager == null) {
+      queryExpressionManager = enableBeansInQueryExpressions
+          ? expressionManager
+          : createQueryExpressionManager();
+    }
+
+    if (queryExpressionManager != expressionManager) {
+      // the restricted manager loses beans, not Script Guard and not the built-in
+      // functions - those are what a filter legitimately uses
+      configureExpressionManagerScriptSecurity(queryExpressionManager);
+      registerExpressionFunctions(queryExpressionManager);
+    }
+  }
+
+  protected void registerExpressionFunctions(ExpressionManager target) {
+    target.addFunction(CommandContextFunctions.CURRENT_USER,
         ReflectUtil.getMethod(CommandContextFunctions.class, CommandContextFunctions.CURRENT_USER));
-    expressionManager.addFunction(CommandContextFunctions.CURRENT_USER_GROUPS,
+    target.addFunction(CommandContextFunctions.CURRENT_USER_GROUPS,
         ReflectUtil.getMethod(CommandContextFunctions.class, CommandContextFunctions.CURRENT_USER_GROUPS));
 
-    expressionManager.addFunction(DateTimeFunctions.NOW,
+    target.addFunction(DateTimeFunctions.NOW,
         ReflectUtil.getMethod(DateTimeFunctions.class, DateTimeFunctions.NOW));
-    expressionManager.addFunction(DateTimeFunctions.DATE_TIME,
+    target.addFunction(DateTimeFunctions.DATE_TIME,
         ReflectUtil.getMethod(DateTimeFunctions.class, DateTimeFunctions.DATE_TIME));
   }
 
@@ -2761,6 +2787,23 @@ public abstract class ProcessEngineConfigurationImpl extends ProcessEngineConfig
     }
 
     return new JuelExpressionManager(beans);
+  }
+
+  /**
+   * The manager used for query expressions when {@code enableBeansInQueryExpressions} is
+   * off: no beans at all, rather than a narrower list of them. A saved filter's
+   * expressions are evaluated server-side on every execution by anyone, and what they
+   * legitimately need are the built-in functions - {@code currentUser()},
+   * {@code dateTime()} - which come from the function mapper, not from the resolver chain
+   * that answers bean names.
+   */
+  protected ExpressionManager createQueryExpressionManager() {
+    Map<Object, Object> noBeans = Collections.emptyMap();
+    if (!isScriptSecurityDisabled()) {
+      return new SecureJuelExpressionManager(noBeans, scriptSecurityPolicy);
+    }
+
+    return new JuelExpressionManager(noBeans);
   }
 
   protected void configureExpressionManagerScriptSecurity(ExpressionManager expressionManager) {
@@ -4709,6 +4752,23 @@ public abstract class ProcessEngineConfigurationImpl extends ProcessEngineConfig
 
   public ProcessEngineConfigurationImpl setConfigureScriptEngineHostAccess(boolean configureScriptEngineHostAccess) {
     this.configureScriptEngineHostAccess = configureScriptEngineHostAccess;
+    return this;
+  }
+
+  public boolean isEnableBeansInQueryExpressions() {
+    return enableBeansInQueryExpressions;
+  }
+
+  public void setEnableBeansInQueryExpressions(boolean enableBeansInQueryExpressions) {
+    this.enableBeansInQueryExpressions = enableBeansInQueryExpressions;
+  }
+
+  public ExpressionManager getQueryExpressionManager() {
+    return queryExpressionManager != null ? queryExpressionManager : expressionManager;
+  }
+
+  public ProcessEngineConfigurationImpl setQueryExpressionManager(ExpressionManager queryExpressionManager) {
+    this.queryExpressionManager = queryExpressionManager;
     return this;
   }
 

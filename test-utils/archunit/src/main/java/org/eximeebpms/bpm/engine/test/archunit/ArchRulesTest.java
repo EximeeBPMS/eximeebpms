@@ -25,6 +25,11 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 
 @AnalyzeClasses(
     importOptions = {
+        // Without this the analysis takes every org.eximeebpms.bpm class on the classpath,
+        // so a module answers for its dependencies too - and only under some Maven
+        // invocations, because DoNotIncludeJars drops a dependency that arrives as a jar
+        // but keeps one that arrives as target/classes. See OnlyClassesOfModuleUnderTest.
+        OnlyClassesOfModuleUnderTest.class,
         ImportOption.DoNotIncludeJars.class,
         ImportOption.DoNotIncludeTests.class
     },

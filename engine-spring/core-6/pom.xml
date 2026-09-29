@@ -230,6 +230,16 @@
           </execution>
         </executions>
       </plugin>
+      <plugin>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <!-- ArchRulesTest lives in the archunit artifact declared above; without this it
+               is on the classpath and never runs. -->
+          <dependenciesToScan>
+            <dependency>org.eximeebpms.bpm:eximeebpms-bpm-archunit</dependency>
+          </dependenciesToScan>
+        </configuration>
+      </plugin>
     </plugins>
   </build>
 

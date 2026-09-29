@@ -7,6 +7,7 @@
   },
   "dependencies": {
     "redoc": "2.5.3",
+    "styled-components": "6.5.3",
     "react": "19.1.0",
     "react-dom": "19.1.0"
   }

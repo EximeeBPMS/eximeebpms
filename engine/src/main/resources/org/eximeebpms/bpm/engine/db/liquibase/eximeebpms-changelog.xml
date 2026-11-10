@@ -194,4 +194,18 @@
     <tagDatabase tag="1.4.0"/>
   </changeSet>
 
+  <!-- On SQL Server the index exists since 7.21; its script only writes the schema log. -->
+  <changeSet author="EximeeBPMS" id="1.4.3-to-1.4.4">
+    <sqlFile path="upgrade/${db.name}_engine_1.4_patch_1.4.3_to_1.4.4.sql"
+             encoding="UTF-8"
+             relativeToChangelogFile="true"
+             splitStatements="true"
+             stripComments="true"/>
+    <rollback>
+      <sql dbms="mysql,mariadb">drop index ACT_IDX_TASK_PARENT_TASK_ID on ACT_RU_TASK</sql>
+      <sql dbms="postgresql,oracle,db2,h2">drop index ACT_IDX_TASK_PARENT_TASK_ID</sql>
+      <sql>delete from ACT_GE_SCHEMA_LOG where ID_ = '1504'</sql>
+    </rollback>
+  </changeSet>
+
 </databaseChangeLog>

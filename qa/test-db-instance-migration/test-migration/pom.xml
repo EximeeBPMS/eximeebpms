@@ -141,6 +141,19 @@
             <groupId>org.liquibase</groupId>
             <artifactId>liquibase-maven-plugin</artifactId>
             <executions>
+              <!-- Applies the changesets after the last fixture's tag (1.4.0), so the tests run on
+                   a fully migrated database; the fixtures only advance it tag by tag. -->
+              <execution>
+                <id>update-db-to-current</id>
+                <phase>generate-test-resources</phase>
+                <goals>
+                  <goal>update</goal>
+                </goals>
+                <configuration>
+                  <changeLogFile>eximeebpms-changelog.xml</changeLogFile>
+                  <changeLogDirectory>${project.build.directory}/scripts-current/sql/liquibase/</changeLogDirectory>
+                </configuration>
+              </execution>
               <execution>
                 <id>drop-upgraded-db</id>
                 <phase>post-integration-test</phase>

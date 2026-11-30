@@ -37,11 +37,10 @@ concurrency:
 jobs:
   check:
     name: Check
-    # GitHub-hosted: this job only diffs changed files, no Nexus/internal
-    # access needed - keep it off the scarce self-hosted pool that the real
-    # `build` job below still requires.
-    # ubuntu-slim (1 vCPU/5GB, 15min cap): just a checkout + git diff.
-    runs-on: ubuntu-slim
+    # Self-hosted, not GitHub-hosted: the hosted runner budget can be exhausted, and
+    # hosted jobs (ubuntu-slim included) are then refused. This job only diffs changed
+    # files, but it must still run for `build` and `build-required` to start.
+    runs-on: github-actions-runner-new
     permissions:
       contents: read
     # Skip the pull_request run for Dependabot (its actual build below needs
@@ -133,13 +132,15 @@ jobs:
 
   hours-gate:
     name: Business Hours Gate
-    # GitHub-hosted: only runs a `date` check, no build/network access needed.
-    # Always runs (unconditionally) so `build` below can depend on its output
-    # regardless of actor - a conditional job here would itself show as
-    # skipped for non-Dependabot runs, and a skipped `needs` job makes the
-    # dependent job skip too unless additionally guarded.
-    # ubuntu-slim: trivial single `date` command, negligible footprint.
-    runs-on: ubuntu-slim
+    # Self-hosted, not GitHub-hosted: `build` needs this job's output, so it must run
+    # when the hosted runner budget is exhausted.
+    # Runs for every actor and trigger except Dependabot's plain pull_request run,
+    # which self-hosted runners never pick up (see the top of this file). `check` is
+    # skipped there too, so `build` skips anyway, and `build-required` (if: always())
+    # exits early on a skipped `check`.
+    # A single `date` command, negligible footprint.
+    if: ${{ !(github.event_name == 'pull_request' && github.actor == 'dependabot[bot]') }}
+    runs-on: github-actions-runner-new
     outputs:
       business_hours: ${{ steps.gate.outputs.business_hours }}
     steps:
@@ -348,8 +349,9 @@ jobs:
     name: Build Required
     needs: [check, hours-gate, build]
     if: always()
-    # ubuntu-slim: a handful of string comparisons, no build/network access needed.
-    runs-on: ubuntu-slim
+    # Self-hosted, not GitHub-hosted: must run when the hosted runner budget is exhausted,
+    # otherwise the required status check never reports.
+    runs-on: github-actions-runner-new
     steps:
       - name: Evaluate whether Build actually ran and passed
         # Event fields through env, never inlined into the script: the head

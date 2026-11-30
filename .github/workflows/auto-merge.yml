@@ -15,9 +15,10 @@ permissions:
 jobs:
   dependabot:
     if: github.actor == 'dependabot[bot]'
-    # ubuntu-slim: dependabot/fetch-metadata is a node20 action (no Docker
-    # needed), and the rest is a few seconds of bash + `gh` calls.
-    runs-on: ubuntu-slim
+    # ubuntu-slim: dependabot/fetch-metadata is a JavaScript action (no Docker
+    # needed), and the rest is a few seconds of bash + `gh` calls. The CI_RUNNER
+    # variable moves it to a self-hosted label when the Actions budget is exhausted.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-slim' }}
     steps:
       - name: Fetch Dependabot metadata
         id: metadata

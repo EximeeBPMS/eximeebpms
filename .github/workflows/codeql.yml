@@ -21,7 +21,8 @@ concurrency:
 
 jobs:
   # Buildless languages: no Maven build needed, so these run on ubuntu-slim instead of
-  # the self-hosted pool, and can afford to run on every pull_request too.
+  # the self-hosted pool, and can afford to run on every pull_request too. The CI_RUNNER
+  # variable moves them to a self-hosted label when the Actions budget is exhausted.
   analyze-buildless:
     name: Analyze (${{ matrix.language }})
     # Skip the two commits maven-release-plugin pushes during a release. Their
@@ -31,7 +32,7 @@ jobs:
     if: >-
       github.event_name != 'push' ||
       !startsWith(github.event.head_commit.message, '[maven-release-plugin]')
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-slim' }}
     permissions:
       security-events: write
       contents: read

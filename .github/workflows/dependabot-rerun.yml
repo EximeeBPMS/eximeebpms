@@ -25,8 +25,9 @@ jobs:
   rerun:
     name: Rerun skipped Dependabot builds
     # ubuntu-slim: just a date check plus a couple of `gh` calls, a few
-    # seconds of work well within the 1 vCPU/15min budget.
-    runs-on: ubuntu-slim
+    # seconds of work well within the 1 vCPU/15min budget. Set the CI_RUNNER
+    # variable to a self-hosted label when the Actions budget is exhausted.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-slim' }}
     steps:
       - name: Skip unless actually past business hours (Europe/Warsaw)
         id: gate

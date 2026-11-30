@@ -37,10 +37,10 @@ concurrency:
 jobs:
   check:
     name: Check
-    # Self-hosted, not GitHub-hosted: the hosted runner budget can be exhausted, and
-    # hosted jobs (ubuntu-slim included) are then refused. This job only diffs changed
-    # files, but it must still run for `build` and `build-required` to start.
-    runs-on: github-actions-runner-new
+    # Only diffs changed files, so it stays off the two-slot self-hosted pool. When the
+    # Actions budget is exhausted, set the CI_RUNNER variable to github-actions-runner-new:
+    # `build` and `build-required` cannot start until this job has run.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-slim' }}
     permissions:
       contents: read
     # Skip the pull_request run for Dependabot (its actual build below needs
@@ -132,15 +132,18 @@ jobs:
 
   hours-gate:
     name: Business Hours Gate
-    # Self-hosted, not GitHub-hosted: `build` needs this job's output, so it must run
-    # when the hosted runner budget is exhausted.
-    # Runs for every actor and trigger except Dependabot's plain pull_request run,
-    # which self-hosted runners never pick up (see the top of this file). `check` is
-    # skipped there too, so `build` skips anyway, and `build-required` (if: always())
-    # exits early on a skipped `check`.
+    # `build` needs this job's output, so it follows the CI_RUNNER switch like `check`.
+    # Same condition as `check`: wherever `check` is skipped, `build` skips too and
+    # `build-required` (if: always()) exits early, so this output would go unused and
+    # the job would only take a runner slot.
     # A single `date` command, negligible footprint.
-    if: ${{ !(github.event_name == 'pull_request' && github.actor == 'dependabot[bot]') }}
-    runs-on: github-actions-runner-new
+    if: >-
+      !(github.event_name == 'pull_request' && github.actor == 'dependabot[bot]') &&
+      !(github.event_name == 'pull_request_target' && !(
+        github.actor == 'dependabot[bot]' &&
+        github.event.pull_request.user.login == 'dependabot[bot]' &&
+        github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-slim' }}
     outputs:
       business_hours: ${{ steps.gate.outputs.business_hours }}
     steps:
@@ -349,9 +352,9 @@ jobs:
     name: Build Required
     needs: [check, hours-gate, build]
     if: always()
-    # Self-hosted, not GitHub-hosted: must run when the hosted runner budget is exhausted,
-    # otherwise the required status check never reports.
-    runs-on: github-actions-runner-new
+    # A handful of string comparisons. Follows the CI_RUNNER switch so the required
+    # status check still reports when the Actions budget is exhausted.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-slim' }}
     steps:
       - name: Evaluate whether Build actually ran and passed
         # Event fields through env, never inlined into the script: the head

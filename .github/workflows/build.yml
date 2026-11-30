@@ -5,11 +5,11 @@ on:
   pull_request:
     branches:
       - '**'
-  # PRs opened by Dependabot cannot be dispatched to self-hosted runners
-  # under plain pull_request - GitHub queues them forever regardless of
-  # runner availability. pull_request_target runs with the trusted base-repo
-  # context instead, so self-hosted runners are allowed there. The `if`
-  # conditions on each job below restrict this path to Dependabot only, so
+  # Workflows Dependabot triggers under plain pull_request get only Dependabot
+  # secrets, not the repository's Actions secrets, and a GITHUB_TOKEN that is
+  # read-only by default, while Build needs those secrets. pull_request_target
+  # runs with the trusted base-repo context instead, so Build gets them there.
+  # The `if` conditions on each job below restrict this path to Dependabot only, so
   # human-authored PRs keep building under plain pull_request without
   # base-repo secrets exposed to their (untrusted-until-reviewed) code.
   pull_request_target:
@@ -44,8 +44,8 @@ jobs:
     permissions:
       contents: read
     # Skip the pull_request run for Dependabot (its actual build below needs
-    # pull_request_target - self-hosted runners aren't dispatched for
-    # Dependabot-triggered pull_request workflows) and skip the
+    # pull_request_target - Dependabot-triggered pull_request workflows get no
+    # repository secrets) and skip the
     # pull_request_target run for everyone else (their plain pull_request run
     # above already covers it - avoids running Check twice for the same PR).
     # On pull_request_target this job checks out the PR's head, and Build runs

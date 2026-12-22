@@ -1,18 +1,11 @@
 name: build
 
 on:
-  # Regular PRs use pull_request as before - unchanged, no elevated trust.
+  # Every PR, Dependabot's included, builds under plain pull_request. GitHub blocks
+  # pull_request_target on public repositories by default, and it would run a PR's
+  # code with the repository secrets. Dependabot's runs get no Actions secrets, so
+  # only the Sonar analysis is left out for them.
   pull_request:
-    branches:
-      - '**'
-  # Workflows Dependabot triggers under plain pull_request get only Dependabot
-  # secrets, not the repository's Actions secrets, and a GITHUB_TOKEN that is
-  # read-only by default, while Build needs those secrets. pull_request_target
-  # runs with the trusted base-repo context instead, so Build gets them there.
-  # The `if` conditions on each job below restrict this path to Dependabot only, so
-  # human-authored PRs keep building under plain pull_request without
-  # base-repo secrets exposed to their (untrusted-until-reviewed) code.
-  pull_request_target:
     branches:
       - '**'
   push:
@@ -25,12 +18,7 @@ permissions:
   id-token: write
 
 concurrency:
-  # github.ref resolves to the base branch under pull_request_target, not a
-  # per-PR ref - grouping on it alone would put every Dependabot PR in the
-  # same concurrency group, cancelling each other's builds. Key on the PR
-  # number when there is one, and on event_name since pull_request and
-  # pull_request_target fire as two separate runs for the same PR.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 
@@ -44,21 +32,6 @@ jobs:
     runs-on: ubuntu-slim
     permissions:
       contents: read
-    # Skip the pull_request run for Dependabot (its actual build below needs
-    # pull_request_target - Dependabot-triggered pull_request workflows get no
-    # repository secrets) and skip the
-    # pull_request_target run for everyone else (their plain pull_request run
-    # above already covers it - avoids running Check twice for the same PR).
-    # On pull_request_target this job checks out the PR's head, and Build runs
-    # it with the repository secrets, so only Dependabot's own PRs from this
-    # repository pass: github.actor is whoever triggered the latest event, and
-    # Dependabot can trigger one on a PR someone else opened.
-    if: >-
-      !(github.event_name == 'pull_request' && github.actor == 'dependabot[bot]') &&
-      !(github.event_name == 'pull_request_target' && !(
-        github.actor == 'dependabot[bot]' &&
-        github.event.pull_request.user.login == 'dependabot[bot]' &&
-        github.event.pull_request.head.repo.full_name == github.repository))
     outputs:
       skip_build: ${{ steps.verify.outputs.skip_build }}
     steps:
@@ -66,11 +39,6 @@ jobs:
         uses: actions/checkout@v7.0.0
         with:
           fetch-depth: 0
-          # pull_request_target defaults to checking out the base branch;
-          # pin the actual PR head so Dependabot's proposed changes get
-          # built. github.sha already matches the correct commit for the
-          # regular pull_request/push events, so this is a no-op for those.
-          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || github.sha }}
 
       - name: Get list of changed files
         id: verify
@@ -176,7 +144,6 @@ jobs:
         uses: actions/checkout@v7.0.0
         with:
           fetch-depth: 0
-          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up JDK
         uses: actions/setup-java@v5.4.0
@@ -277,6 +244,15 @@ jobs:
         # to bound peak concurrent Surefire forks regardless of host core count.
         run: |
           ./mvnw -B -T 2 -U --settings ~/.m2-build/settings.xml verify
+        env:
+          MAVEN_OPTS: -Dmaven.repo.local=${{ github.workspace }}/.m2/repository -Xmx6144m
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sonar Analysis
+        # Dependabot's runs have no access to SONAR_TOKEN.
+        if: github.actor != 'dependabot[bot]'
+        shell: bash
+        run: |
           ./mvnw -U --non-recursive --settings ~/.m2-build/settings.xml org.jacoco:jacoco-maven-plugin:report-aggregate
           # No --non-recursive here (unlike jacoco above): sonar-maven-plugin needs to
           # visit every module's own reactor project to index its sources - restricting
@@ -352,24 +328,7 @@ jobs:
     runs-on: ubuntu-slim
     steps:
       - name: Evaluate whether Build actually ran and passed
-        # Event fields through env, never inlined into the script: the head
-        # repository's name is chosen by whoever opened the PR.
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          ACTOR: ${{ github.actor }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          REPOSITORY: ${{ github.repository }}
         run: |
-          if [[ "$EVENT_NAME" == "pull_request_target" && "$ACTOR" == "dependabot[bot]" ]] &&
-             [[ "$PR_AUTHOR" != "dependabot[bot]" || "$HEAD_REPO" != "$REPOSITORY" ]]; then
-            echo "::error::Dependabot triggered this run on a PR it did not open, or from another repository - the privileged build does not run it."
-            exit 1
-          fi
-          if [[ "${{ needs.check.result }}" == "skipped" ]]; then
-            echo "check didn't run under this trigger (pull_request vs pull_request_target) for this actor - the real evaluation happens on the other one."
-            exit 0
-          fi
           if [[ "${{ needs.check.outputs.skip_build }}" == "true" ]]; then
             echo "No relevant files changed - nothing to verify."
             exit 0

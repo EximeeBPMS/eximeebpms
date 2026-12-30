@@ -16,7 +16,7 @@
   </description>
 
   <properties>
-    <version.kafka.clients>3.9.2</version.kafka.clients>
+    <version.kafka.clients>4.2.2</version.kafka.clients>
   </properties>
 
   <dependencyManagement>

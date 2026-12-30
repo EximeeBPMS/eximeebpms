@@ -19,7 +19,7 @@
     <skip-third-party-bom>false</skip-third-party-bom>
     <!-- json-smart and accessors-smart are runtime dependencies of json-path -->
     <third-party-bom-scopes>compile|runtime</third-party-bom-scopes>
-    <version.kafka.clients>3.9.1</version.kafka.clients>
+    <version.kafka.clients>4.2.2</version.kafka.clients>
     <!-- pins the Netty modules WildFly bundles internally (io/netty/netty-*)
       to a version patched against CVE-2026-89044 (HTTP request smuggling,
       fixed 4.1.138.Final) - the WildFly distro this repo currently pins
